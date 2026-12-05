@@ -1,0 +1,4 @@
+<resources><style name="Theme.HabitTracker" parent="android:Theme.Material.Light.NoActionBar">
+    <item name="android:windowSplashScreenBackground">#FFF4E4</item>
+    <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+</style></resources>

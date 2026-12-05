@@ -24,6 +24,7 @@ class HabitStorage(
         get() = habits.toList()
 
     fun add(item: HabitItem) {
+        timber.log.Timber.d("add habits")
         val index = habits.indexOfFirst {
             it.uid == item.uid
         }
@@ -36,6 +37,7 @@ class HabitStorage(
     }
 
     fun remove(uid: String): Boolean {
+        timber.log.Timber.d("remove habits")
         return habits.removeAll {
             it.uid == uid
         }
@@ -48,6 +50,7 @@ class HabitStorage(
     }
 
     fun save() {
+        timber.log.Timber.d("save habits")
         val jsonArray = JSONArray()
 
         habits.forEach { habit ->
@@ -61,6 +64,7 @@ class HabitStorage(
     }
 
     fun load() {
+        timber.log.Timber.d("load habits")
         if (!file.exists()) {
             habits.clear()
             return

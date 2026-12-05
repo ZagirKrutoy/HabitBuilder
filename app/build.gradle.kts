@@ -36,6 +36,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.timber)
     //implementation(platform(libs.androidx.compose.bom))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
