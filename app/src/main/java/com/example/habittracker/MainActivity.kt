@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import com.example.habittracker.ui.HabitEditor
+import com.example.habittracker.ui.HabitNavigation
 import com.example.habittracker.ui.theme.HabitTrackerTheme
 import com.example.habittracker.model.HabitItem
 
@@ -19,10 +19,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             HabitTrackerTheme {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    var item by remember { mutableStateOf<HabitItem?>(null) }
-                    HabitEditor(item, { item = it }, { finish() })
+                    val items = remember { mutableStateListOf<HabitItem>() }
+                    HabitNavigation(items, { goal -> items.removeAll { it.uid == goal.uid }; items.add(goal) }, { uid -> items.removeAll { it.uid == uid } })
                 }
             }
         }
     }
 }
+

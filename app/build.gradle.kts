@@ -37,6 +37,7 @@ android {
 
 dependencies {
     implementation(libs.timber)
+    implementation("androidx.navigation:navigation-compose:2.8.5")
     //implementation(platform(libs.androidx.compose.bom))
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -57,3 +58,4 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation("org.json:json:20240303")
 }
+
