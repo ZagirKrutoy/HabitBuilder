@@ -37,6 +37,7 @@ class HabitViewModel(private val service: HabitService) : ViewModel() {
                 when (action) {
                     HabitAction.Load -> service.load()
                     is HabitAction.Save -> service.save(action.item)
+                    is HabitAction.AddBrick -> service.addBrick(action.uid)
                     is HabitAction.Delete -> service.delete(action.uid)
                     is HabitAction.Loaded, is HabitAction.Failed -> Unit
                 }
@@ -46,3 +47,4 @@ class HabitViewModel(private val service: HabitService) : ViewModel() {
         }
     }
 }
+

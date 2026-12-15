@@ -1,24 +1,11 @@
 package com.example.habittracker.data
 
-import com.example.habittracker.model.HabitItem
-import kotlinx.coroutines.delay
-import timber.log.Timber
+import com.google.gson.JsonObject
+import retrofit2.http.*
 
-interface HabitRemote {
-    suspend fun load(): List<HabitItem>?
-    suspend fun save(item: HabitItem)
-    suspend fun delete(uid: String)
-}
-
-class SimulatedRemote : HabitRemote {
-    override suspend fun load(): List<HabitItem>? {
-        simulate("load")
-        return null
-    }
-    override suspend fun save(item: HabitItem) = simulate("save ${item.uid}")
-    override suspend fun delete(uid: String) = simulate("delete $uid")
-    private suspend fun simulate(operation: String) {
-        Timber.d("Backend: %s", operation)
-        delay(150)
-    }
+interface ObjectApi {
+    @GET("objects") suspend fun list(): JsonObject
+    @POST("objects") suspend fun create(@Header("X-Last-Known-Revision") revision: Long, @Body body: JsonObject): JsonObject
+    @PUT("objects/{id}") suspend fun update(@Path("id") uid: String, @Header("X-Last-Known-Revision") revision: Long, @Body body: JsonObject): JsonObject
+    @DELETE("objects/{id}") suspend fun delete(@Path("id") uid: String, @Header("X-Last-Known-Revision") revision: Long): JsonObject
 }

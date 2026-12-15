@@ -28,8 +28,10 @@ class MainActivity : ComponentActivity() {
                     Scaffold(snackbarHost = { SnackbarHost(notices) }) { inset ->
                         Box(Modifier.padding(inset)) {
 
-                        HabitNavigation(state.items, { model.dispatch(HabitAction.Save(it)) },
-                            { model.dispatch(HabitAction.Delete(it)) })
+                            HabitNavigation(state.items,
+                                { model.dispatch(HabitAction.Save(it)) },
+                                { model.dispatch(HabitAction.Delete(it)) },
+                                { model.dispatch(HabitAction.AddBrick(it)) })
                         }
                     }
                 }
@@ -37,4 +39,5 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
 

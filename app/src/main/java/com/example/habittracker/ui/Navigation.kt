@@ -7,7 +7,7 @@ import androidx.navigation.navArgument
 import com.example.habittracker.model.HabitItem
 
 @Composable
-fun HabitNavigation(items: List<HabitItem>, save: (HabitItem) -> Unit, delete: (String) -> Unit) {
+fun HabitNavigation(items: List<HabitItem>, save: (HabitItem) -> Unit, delete: (String) -> Unit, addBrick: (String) -> Unit) {
     val nav = rememberNavController()
     fun edit(uid: String?) {
         nav.navigate(if (uid == null) "edit" else "edit?uid=$uid") { launchSingleTop = true }
@@ -23,7 +23,8 @@ fun HabitNavigation(items: List<HabitItem>, save: (HabitItem) -> Unit, delete: (
         }
         composable("house/{uid}") {
             val goal = items.find { goal -> goal.uid == it.arguments?.getString("uid") }
-            if (goal != null) GoalDetail(goal, { save(goal.increaseProgress()) }, { edit(goal.uid) }, { nav.popBackStack() })
+            if (goal != null) GoalDetail(goal, { addBrick(goal.uid) }, { edit(goal.uid) }, { nav.popBackStack() })
         }
     }
 }
+

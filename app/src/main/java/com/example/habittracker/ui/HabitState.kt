@@ -10,6 +10,7 @@ data class HabitState(val items: List<HabitItem> = emptyList(), val loading: Boo
 sealed interface HabitAction {
     data object Load : HabitAction
     data class Save(val item: HabitItem) : HabitAction
+    data class AddBrick(val uid: String) : HabitAction
     data class Delete(val uid: String) : HabitAction
     data class Loaded(val items: List<HabitItem>) : HabitAction
     data class Failed(val message: String) : HabitAction
@@ -17,7 +18,8 @@ sealed interface HabitAction {
 
 fun reduce(state: HabitState, action: HabitAction): HabitState = when (action) {
     HabitAction.Load -> state.copy(loading = true, error = null)
-    is HabitAction.Save, is HabitAction.Delete -> state.copy(error = null)
+    is HabitAction.Save, is HabitAction.AddBrick, is HabitAction.Delete -> state.copy(error = null)
     is HabitAction.Loaded -> HabitState(items = action.items, loading = false)
     is HabitAction.Failed -> state.copy(loading = false, error = action.message)
 }
+
