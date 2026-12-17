@@ -1,6 +1,7 @@
 package com.example.habittracker
 
 import android.content.Context
+import androidx.room.Room
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.habittracker.data.*
@@ -20,6 +21,8 @@ class HabitGraph(context: Context) {
             .addConverterFactory(GsonConverterFactory.create()).build().create(ObjectApi::class.java)
     }
     private val sync = CourseSync(api, context.getSharedPreferences("course-sync", Context.MODE_PRIVATE))
-    private val service = HabitService(FileHabitCache(HabitStorage(context)), sync)
+    private val database = Room.databaseBuilder(context, HabitDatabase::class.java, "habits.db").build()
+    private val service = HabitService(RoomHabitCache(database, HabitStorage(context)), sync)
     val factory = viewModelFactory { initializer { HabitViewModel(service) } }
 }
+

@@ -1,4 +1,5 @@
 plugins {
+    id("com.google.devtools.ksp") version "2.3.16"
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
@@ -38,7 +39,11 @@ android {
     }
 }
 
+ksp { arg("room.schemaLocation", file("schemas").absolutePath) }
+
 dependencies {
+    implementation("androidx.room:room-ktx:2.8.4")
+    ksp("androidx.room:room-compiler:2.8.4")
     implementation(libs.timber)
     implementation("com.squareup.retrofit2:converter-gson:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
@@ -65,6 +70,7 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation("org.json:json:20240303")
 }
+
 
 
 
