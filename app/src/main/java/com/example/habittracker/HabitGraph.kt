@@ -21,8 +21,10 @@ class HabitGraph(context: Context) {
             .addConverterFactory(GsonConverterFactory.create()).build().create(ObjectApi::class.java)
     }
     private val sync = CourseSync(api, context.getSharedPreferences("course-sync", Context.MODE_PRIVATE))
-    private val database = Room.databaseBuilder(context, HabitDatabase::class.java, "habits.db").build()
+    private val database = Room.databaseBuilder(context, HabitDatabase::class.java, "habits.db")
+        .addMigrations(priorityMigration).build()
     private val service = HabitService(RoomHabitCache(database, HabitStorage(context)), sync)
     val factory = viewModelFactory { initializer { HabitViewModel(service) } }
 }
+
 

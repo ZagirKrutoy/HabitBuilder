@@ -9,14 +9,14 @@ import java.util.Date
 data class HabitRow(
     @PrimaryKey val uid: String, val title: String, val description: String?,
     val category: String, val targetCount: Int, val completedCount: Int,
-    val deadline: Long?, val color: Int, val createdAt: Long, val priority: String
+    val deadline: Long?, val color: Int, val createdAt: Long, val priority: Int
 ) {
     fun model() = HabitItem(uid, title, description, HabitCategory.valueOf(category), targetCount,
-        completedCount, deadline?.let(::Date), color, createdAt, Priority.valueOf(priority))
+        completedCount, deadline?.let(::Date), color, createdAt, when (priority) { 0 -> Priority.LOW; 2 -> Priority.HIGH; else -> Priority.NORMAL })
 }
 
 fun HabitItem.row() = HabitRow(uid, title, description, category.name, targetCount, completedCount,
-    deadline?.time, color, createdAt, priority.name)
+    deadline?.time, color, createdAt, when (priority) { Priority.LOW -> 0; Priority.NORMAL -> 1; Priority.HIGH -> 2 })
 
 @Entity(tableName = "imports")
 data class ImportRecord(@PrimaryKey val name: String)
@@ -33,7 +33,8 @@ interface HabitDao {
     @Insert suspend fun markImported(record: ImportRecord)
 }
 
-@Database(entities = [HabitRow::class, ImportRecord::class], version = 1, exportSchema = true)
+@Database(entities = [HabitRow::class, ImportRecord::class], version = 2, exportSchema = true)
 abstract class HabitDatabase : RoomDatabase() {
     abstract fun habits(): HabitDao
 }
+

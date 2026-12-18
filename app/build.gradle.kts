@@ -16,12 +16,13 @@ android {
         applicationId = "com.example.habittracker"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
     buildTypes {
         release {
             optimization {
@@ -70,6 +71,8 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation("org.json:json:20240303")
 }
+
+
 
 
 
