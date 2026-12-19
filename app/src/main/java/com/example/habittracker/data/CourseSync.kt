@@ -90,7 +90,9 @@ class CourseSync(private val api: ObjectApi?, private val prefs: SharedPreferenc
         }
         cache.replace(objects.mapNotNull { (uid, obj) ->
             val payload = obj.get("payload")
-            if (payload?.isJsonObject == true) parse(JSONObject(payload.toString()).put("uid", uid)) else null
+            if (payload?.isJsonObject != true || !payload.asJsonObject.has("targetCount")) return@mapNotNull null
+            parse(JSONObject(payload.toString()).put("uid", uid))
+                ?: throw IOException("Invalid goal in server response")
         })
     }
 }

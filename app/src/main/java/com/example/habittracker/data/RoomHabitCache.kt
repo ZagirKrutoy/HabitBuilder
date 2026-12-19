@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
+class HabitImportException : java.io.IOException("Не удалось прочитать файл целей")
+
 class RoomHabitCache(private val db: HabitDatabase, private val legacy: HabitStorage) : HabitCache {
     private val dao = db.habits()
     override val items = dao.observe().map { rows -> rows.map(HabitRow::model) }
@@ -14,7 +16,7 @@ class RoomHabitCache(private val db: HabitDatabase, private val legacy: HabitSto
     override suspend fun initialize() = withContext(Dispatchers.IO) {
         db.withTransaction {
             if (!dao.imported()) {
-                legacy.load()
+                if (!legacy.load()) throw HabitImportException()
                 dao.saveAll(legacy.items.map(HabitItem::row))
                 dao.markImported(ImportRecord("habits.json"))
             }

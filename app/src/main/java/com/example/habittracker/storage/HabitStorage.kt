@@ -6,7 +6,9 @@ import org.json.JSONObject
 import java.io.File
 
 import com.example.habittracker.model.HabitItem
-import com.example.habittracker.model.HabitCategory
+import timber.log.Timber
+import java.io.IOException
+import org.json.JSONException
 
 class HabitStorage(
     context: Context,
@@ -24,7 +26,7 @@ class HabitStorage(
         get() = habits.toList()
 
     fun add(item: HabitItem) {
-        timber.log.Timber.d("add habits")
+        Timber.d("add habits")
         val index = habits.indexOfFirst {
             it.uid == item.uid
         }
@@ -37,7 +39,7 @@ class HabitStorage(
     }
 
     fun remove(uid: String): Boolean {
-        timber.log.Timber.d("remove habits")
+        Timber.d("remove habits")
         return habits.removeAll {
             it.uid == uid
         }
@@ -50,7 +52,7 @@ class HabitStorage(
     }
 
     fun save() {
-        timber.log.Timber.d("save habits")
+        Timber.d("save habits")
         val jsonArray = JSONArray()
 
         habits.forEach { habit ->
@@ -63,43 +65,33 @@ class HabitStorage(
         )
     }
 
-    fun load() {
-        timber.log.Timber.d("load habits")
+    fun load(): Boolean {
         if (!file.exists()) {
             habits.clear()
-            return
+            return true
         }
-
-        try {
-            val content = file.readText(
-                Charsets.UTF_8
-            )
-
-            val jsonArray = JSONArray(content)
-
-            val loadedHabits = mutableListOf<HabitItem>()
-
-            for (index in 0 until jsonArray.length()) {
-                val value = jsonArray.opt(index)
-
-                if (value !is JSONObject) {
-                    continue
-                }
-
-                val habit = parse(value)
-
-                if (habit != null) {
-                    loadedHabits.add(habit)
-                }
+        val records = try {
+            JSONArray(file.readText())
+        } catch (error: IOException) {
+            Timber.e(error, "Cannot read %s", fileName)
+            return false
+        } catch (error: JSONException) {
+            Timber.e(error, "Invalid JSON in %s", fileName)
+            return false
+        }
+        val loaded = mutableListOf<HabitItem>()
+        for (index in 0 until records.length()) {
+            val record = records.opt(index) as? JSONObject
+            val habit = record?.let(::parse)
+            if (habit == null) {
+                Timber.w("Skipping invalid record %d in %s", index, fileName)
+            } else {
+                loaded.add(habit)
             }
-
-            habits.clear()
-            habits.addAll(
-                loadedHabits.distinctBy { it.uid }
-            )
-
-        } catch (exception: Exception) {
-            habits.clear()
         }
+        if (records.length() > 0 && loaded.isEmpty()) return false
+        habits.clear()
+        habits.addAll(loaded.distinctBy { it.uid })
+        return true
     }
 }

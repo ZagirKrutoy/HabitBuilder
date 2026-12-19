@@ -122,4 +122,15 @@ class HabitItemJsonTest {
 
         assertEquals(habit, restored)
     }
+
+    @Test fun rejectsCoercionAndInvalidIds() {
+        val goal = HabitItem(title = "Шаги", targetCount = 10)
+        for ((key, value) in listOf(
+            "uid" to "bad-id", "uid" to 123, "title" to 42, "targetCount" to "3",
+            "completedCount" to 1.5, "color" to Long.MAX_VALUE, "description" to false,
+            "deadline" to "tomorrow", "createdAt" to JSONObject.NULL
+        )) {
+            assertNull(key, parse(goal.json.put(key, value)))
+        }
+    }
 }

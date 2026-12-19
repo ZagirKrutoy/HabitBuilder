@@ -2,6 +2,12 @@ package com.example.habittracker.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.alpha
 import android.app.DatePickerDialog
 import androidx.compose.foundation.*
@@ -38,7 +44,26 @@ fun HabitEditor(item: HabitItem?, onSave: (HabitItem) -> Unit, onBack: () -> Uni
     val previous = item?.completedCount ?: 0
     val valid = count != null && count > 0 && (finished || count >= previous)
 
-    AnimatedContent(picking, transitionSpec = { slideInVertically { it / 2 } + fadeIn() togetherWith fadeOut() }, label = "Палитра") { showPicker ->
+    var editorBounds by remember { mutableStateOf(Rect.Zero) }
+    var origin by remember { mutableStateOf(TransformOrigin.Center) }
+    AnimatedContent(
+        targetState = picking,
+        modifier = Modifier.onGloballyPositioned { editorBounds = it.boundsInRoot() },
+        transitionSpec = {
+            if (targetState) {
+                val expand = scaleIn(
+                    initialScale = .08f,
+                    transformOrigin = origin,
+                    animationSpec = spring(dampingRatio = .6f, stiffness = 330f)
+                )
+                (expand + fadeIn(tween(160))) togetherWith fadeOut(tween(200))
+            } else {
+                val shrink = scaleOut(tween(240), targetScale = .08f, transformOrigin = origin)
+                fadeIn(tween(220)) togetherWith (shrink + fadeOut(tween(240)))
+            }
+        },
+        label = "Палитра"
+    ) { showPicker ->
     if (showPicker) {
         ColorPicker(custom ?: color, { custom = it; color = it; picking = false }, { picking = false })
     } else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -60,7 +85,15 @@ fun HabitEditor(item: HabitItem?, onSave: (HabitItem) -> Unit, onBack: () -> Uni
                 }
             }
             Text("Цвет кирпича")
-            ColorChoices(color, custom, { color = it }, { picking = true })
+            ColorChoices(color, custom, { color = it }) { center ->
+                if (!editorBounds.isEmpty) {
+                    origin = TransformOrigin(
+                        (center.x - editorBounds.left) / editorBounds.width,
+                        (center.y - editorBounds.top) / editorBounds.height
+                    )
+                }
+                picking = true
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(finished, { finished = it })
                 Text("Цель завершена")
@@ -100,7 +133,8 @@ private fun DeadlineField(timestamp: Long?, onChange: (Long?) -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ColorChoices(selected: Int, custom: Int?, onSelect: (Int) -> Unit, onPick: () -> Unit) {
+private fun ColorChoices(selected: Int, custom: Int?, onSelect: (Int) -> Unit, onPick: (androidx.compose.ui.geometry.Offset) -> Unit) {
+    var center by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(-1 to "Белый", 0xFFE59977.toInt() to "Терракота", 0xFFB5C9AE.toInt() to "Шалфей",
             0xFF99BED6.toInt() to "Голубой").forEach { (value, label) ->
@@ -111,7 +145,9 @@ private fun ColorChoices(selected: Int, custom: Int?, onSelect: (Int) -> Unit, o
             }
         }
         Box(Modifier.size(44.dp).background(custom?.let { Color(it) } ?: Color.LightGray)
-            .border(1.dp, Color.Black).combinedClickable(onClick = { custom?.let(onSelect) ?: onPick() }, onLongClick = onPick)
+            .onGloballyPositioned { center = it.boundsInRoot().center }
+            .border(1.dp, Color.Black)
+            .combinedClickable(onClick = { custom?.let(onSelect) ?: onPick(center) }, onLongClick = { onPick(center) })
             .semantics { contentDescription = "Свой цвет" }, contentAlignment = Alignment.Center) {
             Text(if (custom != null && selected == custom) "✓" else "◉", color = Color.Black)
         }

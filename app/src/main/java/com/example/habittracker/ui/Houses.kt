@@ -27,6 +27,9 @@ import androidx.compose.ui.unit.sp
 import com.example.habittracker.R
 import com.example.habittracker.model.HabitItem
 import java.text.DateFormat
+import com.example.habittracker.model.Priority
+import java.time.LocalDate
+import java.time.ZoneId
 
 private val HabitItem.percent: Long get() = 100L * completedCount / targetCount
 
@@ -73,17 +76,21 @@ fun GoalDetail(item: HabitItem, onBrick: () -> Unit, onEdit: () -> Unit, onBack:
             ) { Text("Добавить кирпичик", style = MaterialTheme.typography.titleMedium) }
         }
     }
-    if (confirming && !item.isDone) AlertDialog(
-        onDismissRequest = { confirming = false },
+    if (confirming && !item.isDone) BrickDialog(item, { confirming = false }) {
+        confirming = false
+        animateCount = item.completedCount + 1
+        onBrick()
+    }
+}
+
+@Composable
+private fun BrickDialog(goal: HabitItem, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
         title = { Text("Отметить выполнение?") },
-        confirmButton = {
-            TextButton(onClick = {
-                confirming = false
-                animateCount = item.completedCount + 1
-                onBrick()
-            }) { Text("Добавить") }
-        },
-        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Отмена") } }
+        text = { Text(goal.title) },
+        confirmButton = { TextButton(onClick = confirm) { Text("Добавить") } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Отмена") } }
     )
 }
 
@@ -91,7 +98,7 @@ fun GoalDetail(item: HabitItem, onBrick: () -> Unit, onEdit: () -> Unit, onBack:
 fun Goals(
     items: List<HabitItem>, onAdd: () -> Unit, onEdit: (String) -> Unit,
     onOpen: (String) -> Unit, onDelete: (String) -> Unit,
-    createdUid: String?, onCreatedVisible: () -> Unit
+    onBrick: (String) -> Unit, createdUid: String?, onCreatedVisible: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val listState = rememberLazyListState()
@@ -133,7 +140,7 @@ fun Goals(
                 if (items.isEmpty()) {
                     item { FirstGoal(onAdd, Modifier.heightIn(min = firstGoalHeight)) }
                 }
-                items(items, key = { it.uid }) { goal -> GoalRow(goal, onEdit, onOpen, onDelete) }
+                items(items, key = { it.uid }) { goal -> GoalRow(goal, onEdit, onOpen, onDelete, onBrick) }
             }
         }
     }
@@ -174,7 +181,9 @@ private fun CompletionLabel() {
 }
 
 @Composable
-private fun GoalRow(goal: HabitItem, edit: (String) -> Unit, open: (String) -> Unit, delete: (String) -> Unit) {
+private fun GoalRow(goal: HabitItem, edit: (String) -> Unit, open: (String) -> Unit, delete: (String) -> Unit, onBrick: (String) -> Unit) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var animateCount by remember(goal.uid, goal.targetCount) { mutableStateOf<Int?>(null) }
     val colors = MaterialTheme.colorScheme
     var asking by rememberSaveable { mutableStateOf(false) }
     val swipe = rememberSwipeToDismissBoxState(confirmValueChange = {
@@ -194,16 +203,21 @@ private fun GoalRow(goal: HabitItem, edit: (String) -> Unit, open: (String) -> U
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                House(goal, Modifier.size(width = 98.dp, height = 82.dp))
+                House(goal, Modifier.size(width = 98.dp, height = 82.dp), animateCount = animateCount)
                 Column(Modifier.weight(1f)) {
                     Text(goal.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     val unit = if (goal.targetCount % 10 == 1 && goal.targetCount % 100 != 11) "кирпича" else "кирпичей"
                     Text("${goal.completedCount} из ${goal.targetCount} $unit · ${goal.percent} %",
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    GoalMetadata(goal)
                     if (goal.isDone) {
                         Spacer(Modifier.height(6.dp))
                         CompletionLabel()
+                    }
+                    if (!goal.isDone) {
+                        Spacer(Modifier.height(6.dp))
+                        FilledTonalButton(onClick = { confirming = true }) { Text("+ Кирпичик") }
                     }
                     TextButton(onClick = { open(goal.uid) }, contentPadding = PaddingValues(0.dp)) {
                         Text("Открыть дом")
@@ -214,10 +228,36 @@ private fun GoalRow(goal: HabitItem, edit: (String) -> Unit, open: (String) -> U
             }
         }
     }
+    if (confirming && !goal.isDone) BrickDialog(goal, { confirming = false }) {
+        confirming = false
+        animateCount = goal.completedCount + 1
+        onBrick(goal.uid)
+    }
     if (asking) AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Удалить цель «${goal.title}»?") },
         confirmButton = { TextButton(onClick = { asking = false; delete(goal.uid) }) { Text("Удалить") } },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Отмена") } }
     )
+}
+
+
+@Composable
+private fun GoalMetadata(goal: HabitItem) {
+    val colors = MaterialTheme.colorScheme
+    val priority = when (goal.priority) {
+        Priority.LOW -> "Низкий приоритет"
+        Priority.NORMAL -> "Обычный приоритет"
+        Priority.HIGH -> "Высокий приоритет"
+    }
+    Text(priority, style = MaterialTheme.typography.labelMedium,
+        color = if (goal.priority == Priority.HIGH) colors.primary else colors.onSurfaceVariant)
+    goal.deadline?.let { deadline ->
+        val date = deadline.toInstant().atZone(ZoneId.systemDefault()).toLocalDate()
+        val overdue = !goal.isDone && date.isBefore(LocalDate.now())
+        val label = if (overdue) "Просрочена" else "Срок"
+        Text("$label · ${DateFormat.getDateInstance().format(deadline)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (overdue) colors.error else colors.onSurfaceVariant)
+    }
 }

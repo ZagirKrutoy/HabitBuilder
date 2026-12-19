@@ -49,92 +49,42 @@ val HabitItem.json: JSONObject
         }
     }
 
+// Versions before server sync also used numeric IDs and "habit-<number>".
+private val legacyId = Regex("""(?:habit-)?[0-9]+""")
+
+private fun JSONObject.integer(key: String): Long = when (val value = opt(key)) {
+    is Int -> value.toLong()
+    is Long -> value
+    else -> throw IllegalArgumentException("Expected integer for $key")
+}
+
+private fun JSONObject.intValue(key: String): Int {
+    val value = integer(key)
+    require(value in Int.MIN_VALUE..Int.MAX_VALUE)
+    return value.toInt()
+}
+
+private fun JSONObject.string(key: String) = requireNotNull(opt(key) as? String)
+
 fun parse(json: JSONObject): HabitItem? {
     return try {
-        val uid = json.optString(KEY_UID)
-            .takeIf { it.isNotBlank() }
-            ?: return null
-
-        val title = json.optString(KEY_TITLE)
-            .takeIf { it.isNotBlank() }
-            ?: return null
-
-        val targetCount = json.optInt(KEY_TARGET_COUNT, -1)
-
-        if (targetCount <= 0) {
-            return null
+        val uid = json.string(KEY_UID)
+        if (!legacyId.matches(uid)) {
+            require(java.util.UUID.fromString(uid).toString().equals(uid, ignoreCase = true))
         }
-
-        val completedCount = json.optInt(
-            KEY_COMPLETED_COUNT,
-            0
-        )
-
-        if (completedCount < 0 || completedCount > targetCount) {
-            return null
-        }
-
-        val categoryName = json.optString(
-            KEY_CATEGORY,
-            HabitCategory.OTHER.name
-        )
-
-        val category = HabitCategory.values()
-            .firstOrNull { it.name == categoryName }
-            ?: return null
-
-        val description = if (
-            json.has(KEY_DESCRIPTION) &&
-            !json.isNull(KEY_DESCRIPTION)
-        ) {
-            json.optString(KEY_DESCRIPTION)
-        } else {
-            null
-        }
-
-        val deadline = if (
-            json.has(KEY_DEADLINE) &&
-            !json.isNull(KEY_DEADLINE)
-        ) {
-            if (!json.has(KEY_DEADLINE) ||
-                json.opt(KEY_DEADLINE) !is Number
-            ) {
-                return null
-            }
-
-            Date(json.getLong(KEY_DEADLINE))
-        } else {
-            null
-        }
-
-        val color = if (
-            json.has(KEY_COLOR) &&
-            !json.isNull(KEY_COLOR)
-        ) {
-            if (json.opt(KEY_COLOR) !is Number) {
-                return null
-            }
-
-            json.getInt(KEY_COLOR)
-        } else {
-            Color.WHITE
-        }
-
         HabitItem(
             uid = uid,
-            title = title,
-            description = description,
-            category = category,
-            targetCount = targetCount,
-            completedCount = completedCount,
-            deadline = deadline,
-            priority = Priority.valueOf(json.optString("priority", "NORMAL")),
-            createdAt = json.optLong("createdAt", 0L),
-            color = color
+            title = json.string(KEY_TITLE),
+            description = if (json.isNull(KEY_DESCRIPTION)) null else json.string(KEY_DESCRIPTION),
+            category = if (json.has(KEY_CATEGORY)) HabitCategory.valueOf(json.string(KEY_CATEGORY)) else HabitCategory.OTHER,
+            targetCount = json.intValue(KEY_TARGET_COUNT),
+            completedCount = if (json.has(KEY_COMPLETED_COUNT)) json.intValue(KEY_COMPLETED_COUNT) else 0,
+            deadline = if (json.isNull(KEY_DEADLINE)) null else Date(json.integer(KEY_DEADLINE)),
+            priority = if (json.has("priority")) Priority.valueOf(json.string("priority")) else Priority.NORMAL,
+            createdAt = if (json.has("createdAt")) json.integer("createdAt") else 0L,
+            color = if (json.has(KEY_COLOR)) json.intValue(KEY_COLOR) else Color.WHITE
         )
-    } catch (exception: Exception) {
+    } catch (error: IllegalArgumentException) {
         null
     }
 }
-
-

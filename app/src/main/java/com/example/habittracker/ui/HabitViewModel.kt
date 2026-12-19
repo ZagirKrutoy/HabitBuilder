@@ -3,6 +3,7 @@ package com.example.habittracker.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.habittracker.data.HabitService
+import com.example.habittracker.data.HabitImportException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -25,7 +26,11 @@ class HabitViewModel(private val service: HabitService) : ViewModel() {
     private suspend fun report(error: Throwable) {
         if (error is CancellationException) throw error
         Timber.w(error, "Habit operation failed")
-        val message = "Ошибка при работе с данными. Проверьте подключение и повторите попытку."
+        val message = if (error is HabitImportException) {
+            "Не удалось импортировать habits.json. При следующем запуске повторим попытку."
+        } else {
+            "Ошибка при работе с данными. Проверьте подключение и повторите попытку."
+        }
         dispatch(HabitAction.Failed(message))
         notices.send(message)
     }
@@ -47,4 +52,3 @@ class HabitViewModel(private val service: HabitService) : ViewModel() {
         }
     }
 }
-

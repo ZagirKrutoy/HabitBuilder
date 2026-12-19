@@ -22,6 +22,7 @@ fun HabitNavigation(items: List<HabitItem>, save: (HabitItem) -> Unit, delete: (
                 onEdit = { edit(it) },
                 onOpen = { nav.navigate("house/$it") { launchSingleTop = true } },
                 onDelete = delete,
+                onBrick = addBrick,
                 createdUid = createdUid,
                 onCreatedVisible = { createdUid = null }
             )
@@ -41,4 +42,3 @@ fun HabitNavigation(items: List<HabitItem>, save: (HabitItem) -> Unit, delete: (
         }
     }
 }
-
