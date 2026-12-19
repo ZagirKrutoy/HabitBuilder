@@ -1,5 +1,6 @@
 package com.example.habittracker.ui
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -16,38 +17,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import com.example.habittracker.R
 import com.example.habittracker.model.HabitItem
 import kotlin.math.*
 
 @Composable
-fun House(item: HabitItem, modifier: Modifier) {
-    val mortar = MaterialTheme.colorScheme.outline
+fun House(item: HabitItem, modifier: Modifier, detailed: Boolean = false) {
+    val stone = MaterialTheme.colorScheme.outline
+    val layout = remember(item.targetCount) { BrickLayout(item.targetCount) }
     Canvas(modifier) {
         val width = min(size.width * .9f, size.height * 1.45f)
+        if (width <= 0f) return@Canvas
         val left = (size.width - width) / 2
-        val bottom = size.height * .95f
+        val bottom = size.height * .88f
         val height = size.height * .61f
-        val columns = ceil(sqrt(item.targetCount.toDouble())).toInt()
-        val rows = ceil(item.targetCount.toDouble() / columns).toInt()
-        val w = width / columns
-        val h = height / rows
+        val h = height / layout.rows
         val brick = if (item.color == -1) Color(0xFFD89072) else Color(item.color)
-        drawLine(mortar, Offset(left - 3, bottom), Offset(left + width + 3, bottom), 2.dp.toPx())
-        if (w < 2 || h < 2) {
-            val filled = height * item.progress
-            drawRect(brick, Offset(left, bottom - filled), Size(width, filled))
+        withHouseCoordinates(left, bottom, width) {
+            foundation(layout.rows, detailed, stone, size.height * .08f / width)
+        }
+        val full = layout.fullRows(item.completedCount)
+        val partial = item.completedCount - layout.capacity(full)
+        if (width / layout.maxColumns < 2 || h < 2) {
+            drawRect(brick, Offset(left, bottom - full * h), Size(width, full * h))
+            if (partial > 0) {
+                val partialWidth = width * partial / layout.columns(full)
+                drawRect(brick, Offset(left, bottom - (full + 1) * h), Size(partialWidth, h))
+            }
         } else {
-            repeat(item.completedCount) { index ->
-                drawRect(brick, Offset(left + (index % columns) * w, bottom - (index / columns + 1) * h),
-                    Size(w - min(w * .1f, 2f), h - min(h * .1f, 2f)))
+            val visibleRows = full + if (partial > 0) 1 else 0
+            repeat(visibleRows) { row ->
+                val columns = layout.columns(row)
+                val w = width / columns
+                val count = if (row < full) columns else partial
+                val top = bottom - (row + 1) * h
+                repeat(count) { column ->
+                    val gap = if (column + 1 < columns) min(w * .1f, 2f) else 0f
+                    val seam = if (row > 0) min(h * .1f, 2f) else 0f
+                    drawRect(brick, Offset(left + column * w, top), Size(w - gap, h - seam))
+                }
             }
         }
-        if (item.isDone) drawPath(Path().apply {
-            moveTo(left - 2, bottom - height)
-            lineTo(left + width / 2, size.height * .06f)
-            lineTo(left + width + 2, bottom - height)
-            close()
-        }, Color(0xFF92523F))
+        withHouseCoordinates(left, bottom, width) {
+            facade(layout, item.completedCount, item.isDone, height / width, detailed)
+        }
     }
 }
 
@@ -61,7 +74,7 @@ fun GoalDetail(item: HabitItem, onBrick: () -> Unit, onEdit: () -> Unit, onBack:
         TextButton(onClick = onBack) { Text("К списку") }
         Text(item.title, style = MaterialTheme.typography.headlineMedium)
         item.description?.let { Text(it) }
-        House(item, Modifier.fillMaxWidth().height(170.dp))
+        House(item, Modifier.fillMaxWidth().height(170.dp), detailed = true)
         Text(item.caption(), style = MaterialTheme.typography.titleLarge)
         Text(if (item.isDone) "Завершена" else "В процессе")
         item.deadline?.let { Text("Срок · " + java.text.DateFormat.getDateInstance().format(it)) }
@@ -81,7 +94,7 @@ fun Goals(items: List<HabitItem>, onAdd: () -> Unit, onEdit: (String) -> Unit, o
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 88.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text("Кирпичик", style = MaterialTheme.typography.headlineLarge) }
+            item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
             if (items.isEmpty()) item { Text("Создайте первую цель кнопкой «+».") }
             items(items, key = { it.uid }) { goal -> GoalRow(goal, onEdit, onOpen, onDelete) }
         }
