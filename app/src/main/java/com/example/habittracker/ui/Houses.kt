@@ -1,131 +1,223 @@
 package com.example.habittracker.ui
 
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.habittracker.R
 import com.example.habittracker.model.HabitItem
-import kotlin.math.*
+import java.text.DateFormat
 
-@Composable
-fun House(item: HabitItem, modifier: Modifier, detailed: Boolean = false) {
-    val stone = MaterialTheme.colorScheme.outline
-    val layout = remember(item.targetCount) { BrickLayout(item.targetCount) }
-    Canvas(modifier) {
-        val width = min(size.width * .9f, size.height * 1.45f)
-        if (width <= 0f) return@Canvas
-        val left = (size.width - width) / 2
-        val bottom = size.height * .88f
-        val height = size.height * .61f
-        val h = height / layout.rows
-        val brick = if (item.color == -1) Color(0xFFD89072) else Color(item.color)
-        withHouseCoordinates(left, bottom, width) {
-            foundation(layout.rows, detailed, stone, size.height * .08f / width)
-        }
-        val full = layout.fullRows(item.completedCount)
-        val partial = item.completedCount - layout.capacity(full)
-        if (width / layout.maxColumns < 2 || h < 2) {
-            drawRect(brick, Offset(left, bottom - full * h), Size(width, full * h))
-            if (partial > 0) {
-                val partialWidth = width * partial / layout.columns(full)
-                drawRect(brick, Offset(left, bottom - (full + 1) * h), Size(partialWidth, h))
-            }
-        } else {
-            val visibleRows = full + if (partial > 0) 1 else 0
-            repeat(visibleRows) { row ->
-                val columns = layout.columns(row)
-                val w = width / columns
-                val count = if (row < full) columns else partial
-                val top = bottom - (row + 1) * h
-                repeat(count) { column ->
-                    val gap = if (column + 1 < columns) min(w * .1f, 2f) else 0f
-                    val seam = if (row > 0) min(h * .1f, 2f) else 0f
-                    drawRect(brick, Offset(left + column * w, top), Size(w - gap, h - seam))
-                }
-            }
-        }
-        withHouseCoordinates(left, bottom, width) {
-            facade(layout, item.completedCount, item.isDone, height / width, detailed)
-        }
-    }
-}
-
-private fun HabitItem.caption() = "$completedCount из $targetCount · ${(100L * completedCount / targetCount)} %"
+private val HabitItem.percent: Long get() = 100L * completedCount / targetCount
 
 @Composable
 fun GoalDetail(item: HabitItem, onBrick: () -> Unit, onEdit: () -> Unit, onBack: () -> Unit) {
-    var confirming by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TextButton(onClick = onBack) { Text("К списку") }
-        Text(item.title, style = MaterialTheme.typography.headlineMedium)
-        item.description?.let { Text(it) }
-        House(item, Modifier.fillMaxWidth().height(170.dp), detailed = true)
-        Text(item.caption(), style = MaterialTheme.typography.titleLarge)
-        Text(if (item.isDone) "Завершена" else "В процессе")
-        item.deadline?.let { Text("Срок · " + java.text.DateFormat.getDateInstance().format(it)) }
-        Button(onClick = { confirming = true }, enabled = !item.isDone) { Text("Добавить кирпичик") }
-        TextButton(onClick = onEdit) { Text("Редактировать") }
+    var confirming by rememberSaveable(item.uid) { mutableStateOf(false) }
+    var animateCount by remember(item.uid, item.targetCount) { mutableStateOf<Int?>(null) }
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = onBack) { Text("К списку") }
+                TextButton(onClick = onEdit) { Text("Редактировать") }
+            }
+            Text(item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            item.description?.let { Text(it, color = colors.onSurfaceVariant) }
+            House(
+                item,
+                Modifier.fillMaxWidth().aspectRatio(1.55f).clip(RoundedCornerShape(24.dp)),
+                detailed = true,
+                animateCount = animateCount
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${item.completedCount} из ${item.targetCount} · ${item.percent} %",
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold
+                )
+                if (item.isDone) CompletionLabel()
+            }
+            LinearProgressIndicator(
+                progress = { item.progress },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = if (item.isDone) colors.tertiary else colors.primary,
+                trackColor = colors.surfaceContainerHighest
+            )
+            item.deadline?.let { Text("Срок · " + DateFormat.getDateInstance().format(it), color = colors.onSurfaceVariant) }
+            Button(
+                onClick = { confirming = true },
+                enabled = !item.isDone,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+            ) { Text("Добавить кирпичик", style = MaterialTheme.typography.titleMedium) }
+        }
     }
-    if (confirming) AlertDialog(onDismissRequest = { confirming = false }, title = { Text("Отметить выполнение?") },
-        confirmButton = { TextButton(onClick = { confirming = false; onBrick() }) { Text("Добавить") } },
-        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Отмена") } })
+    if (confirming && !item.isDone) AlertDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text("Отметить выполнение?") },
+        confirmButton = {
+            TextButton(onClick = {
+                confirming = false
+                animateCount = item.completedCount + 1
+                onBrick()
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = { confirming = false }) { Text("Отмена") } }
+    )
 }
 
 @Composable
-fun Goals(items: List<HabitItem>, onAdd: () -> Unit, onEdit: (String) -> Unit, onOpen: (String) -> Unit,
-          onDelete: (String) -> Unit) {
+fun Goals(
+    items: List<HabitItem>, onAdd: () -> Unit, onEdit: (String) -> Unit,
+    onOpen: (String) -> Unit, onDelete: (String) -> Unit,
+    createdUid: String?, onCreatedVisible: () -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val listState = rememberLazyListState()
+    LaunchedEffect(createdUid, items) {
+        val uid = createdUid ?: return@LaunchedEffect
+        val index = items.indexOfFirst { it.uid == uid }
+        if (index >= 0) {
+            // The first list item is the app header.
+            listState.scrollToItem(index + 1)
+            onCreatedVisible()
+        }
+    }
     Scaffold(floatingActionButton = {
-        FloatingActionButton(onClick = onAdd, modifier = Modifier.semantics { contentDescription = "Добавить цель" }) { Text("+") }
+        if (items.isNotEmpty()) {
+            FloatingActionButton(
+                onClick = onAdd,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                modifier = Modifier.semantics { contentDescription = "Добавить цель" }
+            ) { Text("+", fontSize = 30.sp) }
+        }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
-            if (items.isEmpty()) item { Text("Создайте первую цель кнопкой «+».") }
-            items(items, key = { it.uid }) { goal -> GoalRow(goal, onEdit, onOpen, onDelete) }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val firstGoalHeight = maxHeight * .78f
+            LazyColumn(
+                Modifier.widthIn(max = 640.dp).fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp,
+                    bottom = if (items.isEmpty()) 20.dp else 92.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.dp)) {
+                        Icon(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.size(52.dp), tint = colors.primary)
+                        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
+                    }
+                }
+                if (items.isEmpty()) {
+                    item { FirstGoal(onAdd, Modifier.heightIn(min = firstGoalHeight)) }
+                }
+                items(items, key = { it.uid }) { goal -> GoalRow(goal, onEdit, onOpen, onDelete) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FirstGoal(onAdd: () -> Unit, modifier: Modifier) {
+    Column(
+        modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        House(null, Modifier.fillMaxWidth().aspectRatio(1.65f).clip(RoundedCornerShape(24.dp)), detailed = true)
+        Spacer(Modifier.height(28.dp))
+        Text("С чего начнём?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "Каждое выполнение добавляет один кирпичик к вашему дому.",
+            Modifier.widthIn(max = 320.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onAdd, modifier = Modifier.heightIn(min = 52.dp)
+            .semantics { contentDescription = "Добавить цель" }) {
+            Text("Создать первую цель", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun CompletionLabel() {
+    val colors = MaterialTheme.colorScheme
+    Surface(color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer, shape = RoundedCornerShape(12.dp)) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("✓", style = MaterialTheme.typography.labelLarge)
+            Text("Завершена", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
 
 @Composable
 private fun GoalRow(goal: HabitItem, edit: (String) -> Unit, open: (String) -> Unit, delete: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     var asking by rememberSaveable { mutableStateOf(false) }
     val swipe = rememberSwipeToDismissBoxState(confirmValueChange = {
         if (it == SwipeToDismissBoxValue.EndToStart) asking = true
         false
     })
+    val shape = RoundedCornerShape(22.dp)
     SwipeToDismissBox(swipe, enableDismissFromStartToEnd = false, backgroundContent = {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.errorContainer).padding(12.dp),
-            contentAlignment = Alignment.CenterEnd) { Text("Удалить") }
+        Box(Modifier.fillMaxSize().background(colors.errorContainer, shape).padding(16.dp),
+            contentAlignment = Alignment.CenterEnd) { Text("Удалить", color = colors.onErrorContainer) }
     }) {
-        Card(Modifier.fillMaxWidth().clickable { edit(goal.uid) }) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                House(goal, Modifier.size(66.dp))
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(goal.title, style = MaterialTheme.typography.titleMedium,
-                        color = if (goal.isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
-                    Text(goal.caption())
-                    Text(if (goal.isDone) "Завершена" else "В процессе")
-                    TextButton(onClick = { open(goal.uid) }) { Text("Открыть дом") }
+        Card(
+            modifier = Modifier.fillMaxWidth().clip(shape).clickable(onClickLabel = "Редактировать") { edit(goal.uid) },
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLowest, contentColor = colors.onSurface),
+            border = BorderStroke(1.dp, colors.outlineVariant)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                House(goal, Modifier.size(width = 98.dp, height = 82.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(goal.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    val unit = if (goal.targetCount % 10 == 1 && goal.targetCount % 100 != 11) "кирпича" else "кирпичей"
+                    Text("${goal.completedCount} из ${goal.targetCount} $unit · ${goal.percent} %",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    if (goal.isDone) {
+                        Spacer(Modifier.height(6.dp))
+                        CompletionLabel()
+                    }
+                    TextButton(onClick = { open(goal.uid) }, contentPadding = PaddingValues(0.dp)) {
+                        Text("Открыть дом")
+                        Spacer(Modifier.width(8.dp))
+                        Text("→", fontSize = 18.sp)
+                    }
                 }
             }
         }
     }
-    if (asking) AlertDialog(onDismissRequest = { asking = false }, title = { Text("Удалить цель «${goal.title}»?") },
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Удалить цель «${goal.title}»?") },
         confirmButton = { TextButton(onClick = { asking = false; delete(goal.uid) }) { Text("Удалить") } },
-        dismissButton = { TextButton(onClick = { asking = false }) { Text("Отмена") } })
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Отмена") } }
+    )
 }
