@@ -9,6 +9,8 @@ import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 import retrofit2.HttpException
 import java.io.IOException
@@ -17,6 +19,7 @@ import java.util.UUID
 // The service serializes access. Pending entries hold the latest desired state per UUID.
 // A null payload is a deletion. Acknowledged entries can safely be replayed after a crash.
 class CourseSync(private val api: ObjectApi?, private val prefs: SharedPreferences) {
+    private val network = Mutex()
     private val pendingKey = "pending"
     private fun pending() = JSONObject(prefs.getString(pendingKey, "{}") ?: "{}")
 
@@ -41,24 +44,35 @@ class CourseSync(private val api: ObjectApi?, private val prefs: SharedPreferenc
         }
     }
 
-    suspend fun synchronize(cache: HabitCache) = withContext(Dispatchers.IO) {
+    // Snapshot the pending changes and commit the response under the same lock
+    // as local edits. No HTTP call holds the local lock.
+    suspend fun synchronize(cache: HabitCache, local: Mutex) = withContext(Dispatchers.IO) {
         val client = api ?: return@withContext
-        try {
-            exchange(client, cache)
-        } catch (e: HttpException) {
-            if (e.code() != 400 || e.response()?.errorBody()?.string()?.contains("unsynchronizedData") != true) throw e
-            exchange(client, cache)
+        network.withLock {
+            val snapshot = local.withLock { pending().toString() }
+            val result = try {
+                exchange(client, JSONObject(snapshot))
+            } catch (e: HttpException) {
+                if (e.code() != 400 || e.response()?.errorBody()?.string()?.contains("unsynchronizedData") != true) throw e
+                exchange(client, JSONObject(snapshot))
+            }
+            local.withLock {
+                // A later edit has its own queued sync. Keep it and discard this stale response.
+                if (pending().toString() == snapshot) {
+                    cache.replace(result)
+                    persist(prefs.edit().remove(pendingKey))
+                }
+            }
         }
     }
 
-    private suspend fun exchange(client: ObjectApi, cache: HabitCache) {
+    private suspend fun exchange(client: ObjectApi, changes: JSONObject): List<HabitItem> {
         val response = client.list()
         var revision = response.get("revision").asLong
         val objects = response.getAsJsonArray("objects").associate { element ->
             val obj = element.asJsonObject
             obj.get("id").asString to obj
         }.toMutableMap()
-        val changes = pending()
         val device = prefs.getString("device", null) ?: UUID.randomUUID().toString().also {
             persist(prefs.edit().putString("device", it))
         }
@@ -85,14 +99,12 @@ class CourseSync(private val api: ObjectApi?, private val prefs: SharedPreferenc
                     objects[uid] = result.getAsJsonObject("object")
                 }
             }
-            changes.remove(uid)
-            persist(prefs.edit().putString(pendingKey, changes.toString()))
         }
-        cache.replace(objects.mapNotNull { (uid, obj) ->
+        return objects.mapNotNull { (uid, obj) ->
             val payload = obj.get("payload")
             if (payload?.isJsonObject != true || !payload.asJsonObject.has("targetCount")) return@mapNotNull null
             parse(JSONObject(payload.toString()).put("uid", uid))
                 ?: throw IOException("Invalid goal in server response")
-        })
+        }
     }
 }

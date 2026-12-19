@@ -38,6 +38,12 @@ class GoalFlowTest {
         ui.onNodeWithText("К списку").performClick()
         ui.onNodeWithText(title).performTouchInput { swipeLeft() }
         ui.onNode(hasText("Удалить") and hasClickAction()).performClick()
+        ui.onNodeWithText("Отменить").performClick()
+        ui.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(title))
+        ui.onNodeWithText(title).performTouchInput { swipeLeft() }
+        ui.onNode(hasText("Удалить") and hasClickAction()).performClick()
+        ui.onNodeWithText("Отменить").assertExists()
+        ui.waitUntil(15000) { ui.onAllNodesWithText("Отменить").fetchSemanticsNodes().isEmpty() }
         ui.waitUntil(5000) { ui.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
     }
 }

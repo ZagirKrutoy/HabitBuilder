@@ -8,10 +8,11 @@ class HabitService(private val cache: HabitCache, private val sync: CourseSync) 
     val items = cache.items
     private val operations = Mutex()
 
+    suspend fun synchronize() = sync.synchronize(cache, operations)
+
     suspend fun load() = operations.withLock {
         cache.initialize()
         sync.restore(cache)
-        sync.synchronize(cache)
     }
     suspend fun save(item: HabitItem) = operations.withLock {
         store(item)
@@ -25,12 +26,9 @@ class HabitService(private val cache: HabitCache, private val sync: CourseSync) 
     private suspend fun store(item: HabitItem) {
         sync.stage(item.uid, item)
         cache.save(item)
-        sync.synchronize(cache)
     }
     suspend fun delete(uid: String) = operations.withLock {
         sync.stage(uid, null)
         cache.delete(uid)
-        sync.synchronize(cache)
     }
 }
-
